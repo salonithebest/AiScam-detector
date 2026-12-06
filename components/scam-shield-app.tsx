@@ -71,10 +71,7 @@ export function ScamShieldApp() {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
-    if (!loading) {
-      setLoadingStep(0);
-      return;
-    }
+    if (!loading) return;
     const interval = setInterval(() => {
       setLoadingStep((prev) => (prev + 1) % LOADING_MESSAGES.length);
     }, 1100);
@@ -125,6 +122,7 @@ export function ScamShieldApp() {
       return;
     }
 
+    setLoadingStep(0);
     setLoading(true);
     try {
       const res = await fetch("/api/analyze", {
