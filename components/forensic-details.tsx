@@ -102,10 +102,10 @@ export function ForensicDetails({ result }: { result: AnalyzeResponse }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {/* Link & Domain Forensics */}
-      <Card className="border-amber-200/80 dark:border-amber-500/20 shadow-sm">
+      <Card className="border-border/70 bg-card/85 backdrop-blur-md shadow-lg">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-rose-500 text-white">
+          <CardTitle className="text-base flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-violet-600 text-white shadow-sm">
               <Globe className="h-4 w-4" />
             </span>
             URL & Domain Inspection
@@ -120,13 +120,13 @@ export function ForensicDetails({ result }: { result: AnalyzeResponse }) {
             result.liveChecks.map((lc, idx) => (
               <div
                 key={`${lc.normalizedUrl}-${idx}`}
-                className="rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-950/15 p-3 space-y-2"
+                className="rounded-xl border border-border/70 bg-background/55 p-3 space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold break-all text-orange-800 dark:text-amber-300">
+                  <span className="font-mono text-xs font-semibold break-all text-orange-500 dark:text-orange-400">
                     {lc.host}
                   </span>
-                  <Badge variant="outline" className="text-xs border-amber-400/50 bg-background/70">
+                  <Badge variant="outline" className="text-xs border-border bg-card/80">
                     Age: {lc.domainAgeLabel}
                   </Badge>
                 </div>
@@ -173,7 +173,7 @@ export function ForensicDetails({ result }: { result: AnalyzeResponse }) {
               </h4>
               <div className="space-y-2">
                 {result.tactics.map((t, idx) => (
-                  <div key={`${t.tactic}-${idx}`} className="rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-card p-2.5 text-xs space-y-1.5">
+                  <div key={`${t.tactic}-${idx}`} className="rounded-xl border border-border/70 bg-background/55 p-2.5 text-xs space-y-1.5">
                     <Badge variant="outline" className={TACTIC_BADGE_STYLES[t.tactic]}>
                       {TACTIC_LABELS[t.tactic]}
                     </Badge>
@@ -187,10 +187,10 @@ export function ForensicDetails({ result }: { result: AnalyzeResponse }) {
       </Card>
 
       {/* Findings by Category */}
-      <Card className="border-amber-200/80 dark:border-amber-500/20 shadow-sm">
+      <Card className="border-border/70 bg-card/85 backdrop-blur-md shadow-lg">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-white">
+          <CardTitle className="text-base flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-orange-500 text-white shadow-sm">
               <Layers className="h-4 w-4" />
             </span>
             Forensic Findings ({result.findings.length})
@@ -209,7 +209,7 @@ export function ForensicDetails({ result }: { result: AnalyzeResponse }) {
               return (
                 <div
                   key={cat}
-                  className="rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/40 dark:bg-amber-950/10 p-3 space-y-2"
+                  className="rounded-xl border border-border/70 bg-background/55 p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold">

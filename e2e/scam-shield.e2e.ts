@@ -7,7 +7,12 @@ test.describe("AI Scam Shield E2E", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "AI Scam Shield" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Your Digital Safety Starts Here/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "How AI Scam Shield Works" })
+    ).toBeVisible();
 
     await page
       .getByLabel("Message content (SMS, WhatsApp, or email)")

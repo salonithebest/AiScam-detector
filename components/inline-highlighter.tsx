@@ -127,7 +127,7 @@ export function InlineHighlighter({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-amber-200/80 dark:border-amber-500/20 bg-amber-50/40 dark:bg-amber-950/15 p-4 text-sm leading-7 whitespace-pre-wrap break-words font-sans">
+      <div className="rounded-xl border border-border/70 bg-background/60 p-4 text-sm leading-7 whitespace-pre-wrap break-words font-sans backdrop-blur-sm">
         {segments.map((seg) => {
           if (seg.type === "plain") {
             return <span key={seg.key}>{seg.value}</span>;
@@ -153,7 +153,7 @@ export function InlineHighlighter({
       </div>
 
       {groups.length > 0 && activeGroup ? (
-        <div className="rounded-xl border border-amber-200/80 dark:border-amber-500/25 bg-card p-3.5 text-sm space-y-2 shadow-xs">
+        <div className="rounded-xl border border-violet-500/30 bg-card/85 p-3.5 text-sm space-y-2 shadow-sm backdrop-blur-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Info className="h-4 w-4 text-muted-foreground shrink-0" />

@@ -1,0 +1,24 @@
+<svg viewBox="0 0 320 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="shield-grad-h" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6B2C" />
+      <stop offset="50%" stop-color="#FB4E6C" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="text-grad-h" x1="175" y1="16" x2="295" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7A38" />
+      <stop offset="55%" stop-color="#FB4E6C" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(4,2)">
+    <path d="M32 4L54 12.5V29.5C54 43.2 44.6 54.6 32 59.5C19.4 54.6 10 43.2 10 29.5V12.5L32 4Z" fill="url(#shield-grad-h)" fill-opacity="0.14" stroke="url(#shield-grad-h)" stroke-width="2.8" stroke-linejoin="round" />
+    <path d="M32 10.5L47.5 16.5V29C47.5 39.4 40.8 48.2 32 52.3C23.2 48.2 16.5 39.4 16.5 29V16.5L32 10.5Z" stroke="url(#shield-grad-h)" stroke-opacity="0.45" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M21 22H26.5M43 22H37.5M20 31H23.5M44 31H40.5" stroke="url(#shield-grad-h)" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="20.5" cy="22" r="2" fill="#FF6B2C" />
+    <circle cx="43.5" cy="22" r="2" fill="#8B5CF6" />
+    <path d="M24.5 32.2L29.8 37.5L40.2 25.8" stroke="url(#shield-grad-h)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <text x="76" y="33" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" font-weight="800" letter-spacing="1.6" fill="currentColor">AI SCAM <tspan fill="url(#text-grad-h)">SHIELD</tspan></text>
+  <text x="76" y="51" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" letter-spacing="0.8" fill="#94A3B8">Detect · Explain · Prevent</text>
+</svg>
