@@ -26,7 +26,8 @@ export interface LiveUrlCheckResult {
 }
 
 const MAX_REDIRECT_HOPS = 3;
-const LIVE_CHECK_TIMEOUT_MS = 2000;
+const LIVE_CHECK_TIMEOUT_MS = 1500;
+const TOTAL_LIVE_CHECKS_CAP_MS = 2500;
 const ALLOWED_PORTS = new Set(["", "80", "443"]);
 const MAX_RDAP_BYTES = 256 * 1024;
 const VALID_DOMAIN_RE = /^[a-z0-9.-]{1,253}$/;
@@ -161,6 +162,14 @@ function pinnedHeadRequest(
   return new Promise((resolve, reject) => {
     const transport = targetUrl.protocol === "https:" ? https : http;
     const pinnedLookup = createPinnedLookup(verifiedRecords);
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      req.destroy(new Error("HEAD wall-clock timeout"));
+      reject(new Error("HEAD wall-clock timeout"));
+    }, LIVE_CHECK_TIMEOUT_MS);
 
     const req = transport.request(
       {
@@ -179,6 +188,12 @@ function pinnedHeadRequest(
           : {}),
       },
       (res) => {
+        if (settled) {
+          res.resume();
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
         res.resume();
         const rawLoc = res.headers.location;
         const location = Array.isArray(rawLoc) ? rawLoc[0] ?? null : rawLoc ?? null;
@@ -190,10 +205,17 @@ function pinnedHeadRequest(
     );
 
     req.on("timeout", () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       req.destroy(new Error("HEAD timeout"));
+      reject(new Error("HEAD timeout"));
     });
 
     req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       reject(err);
     });
 
@@ -384,8 +406,26 @@ export async function runLiveUrlChecks(
 
   const targets = extractedUrls.slice(0, 3);
 
-  const results = await Promise.all(
-    targets.map(async (u): Promise<LiveUrlCheckResult> => {
+  const fallbackResults: LiveUrlCheckResult[] = targets.map((u) => ({
+    originalUrl: u.raw,
+    normalizedUrl: u.normalizedUrl,
+    host: u.host,
+    registrableDomain: u.registrableDomain,
+    redirectChain: [u.normalizedUrl],
+    finalUrl: u.normalizedUrl,
+    redirectHops: 0,
+    redirectStatus: u.shouldLiveCheck || u.source === "url_input" ? "unverified" : "skipped",
+    redirectReason:
+      u.shouldLiveCheck || u.source === "url_input"
+        ? "Could not verify redirects"
+        : undefined,
+    domainAgeDays: null,
+    domainAgeLabel: "unknown",
+    registeredAt: null,
+  }));
+
+  const checksPromise = Promise.all(
+    targets.map(async (u, idx): Promise<LiveUrlCheckResult> => {
       const shouldTrace = u.shouldLiveCheck || u.source === "url_input";
 
       if (u.isIpLiteral) {
@@ -420,7 +460,7 @@ export async function runLiveUrlChecks(
         lookupDomainAgeRdap(u.registrableDomain),
       ]);
 
-      return {
+      const out: LiveUrlCheckResult = {
         originalUrl: u.raw,
         normalizedUrl: u.normalizedUrl,
         host: u.host,
@@ -434,8 +474,17 @@ export async function runLiveUrlChecks(
         domainAgeLabel: rdapOutcome.domainAgeLabel,
         registeredAt: rdapOutcome.registeredAt,
       };
+      fallbackResults[idx] = out;
+      return out;
     })
   );
 
+  let capTimer: ReturnType<typeof setTimeout> | undefined;
+  const capPromise = new Promise<LiveUrlCheckResult[]>((resolve) => {
+    capTimer = setTimeout(() => resolve(fallbackResults), TOTAL_LIVE_CHECKS_CAP_MS);
+  });
+
+  const results = await Promise.race([checksPromise, capPromise]);
+  if (capTimer) clearTimeout(capTimer);
   return results;
 }

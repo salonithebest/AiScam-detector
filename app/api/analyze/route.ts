@@ -284,7 +284,7 @@ export async function POST(req: Request) {
   const clientIp = extractClientIp(req);
   const rateCheck = checkRateLimit(clientIp, {
     windowMs: 60_000,
-    maxRequests: 20,
+    maxRequests: 60,
   });
   if (!rateCheck.allowed) {
     return jsonNoStore(

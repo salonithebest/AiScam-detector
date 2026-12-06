@@ -44,10 +44,10 @@ flowchart LR
    - Scores keyword triggers across **urgency**, **authority**, **credentials/payment**, and **greed**.
    - Includes a **protective-notice safeguard** so legitimate bank OTP alerts containing `"Do not share your OTP"` (without suspicious URLs or attack triggers) stay in the `Safe` range.
 2. **Timeout-Safe Live Checks (`/lib/live-checks.ts`)**
-   - Follows up to 3 `HEAD` redirects on shortened/suspicious URLs (`2s` timeout per hop) with strict SSRF protection blocking private, loopback, and link-local IP ranges before requesting.
-   - Queries `https://rdap.org/domain/<domain>` with a `2s` timeout for domain age; returns `"unknown"` on error or timeout without penalizing the score.
+   - Follows up to 3 `HEAD` redirects on shortened/suspicious URLs (`1.5s` timeout per hop, `2.5s` total live-check cap) with DNS-pinned SSRF protection blocking private, loopback, and link-local IP ranges before requesting.
+   - Queries `https://rdap.org/domain/<domain>` with a `1.5s` timeout for domain age; returns `"unknown"` on error or timeout without penalizing the score.
 3. **Hybrid Score Blending (`/app/api/analyze/route.ts`)**
-   - Passes verified forensic findings and live-check facts to `gemini-2.5-flash` to classify psychological manipulation tactics and generate plain-English explanations and action plans.
+   - Passes verified forensic findings and live-check facts to `gemini-3.5-flash-lite` to classify psychological manipulation tactics and generate plain-English explanations and action plans.
    - Blends `45%` deterministic heuristic score + `55%` Gemini risk score.
    - **Severity-3 Floor:** If any deterministic finding has severity `3`, the final score cannot drop below the heuristic floor—preventing the LLM from marking a high-severity phishing signal as `Safe`.
    - **Fail-Open Resilience:** If `GEMINI_API_KEY` is missing or the Gemini request fails, `/api/analyze` returns deterministic results with `ai_unavailable: true`.
@@ -89,8 +89,10 @@ flowchart LR
 
 - **English-first pattern rules:** Deterministic keyword rules primarily target English/Indian-banking scam phrasing; non-English regional scripts rely on Gemini's semantic layer when `GEMINI_API_KEY` is configured.
 - **RDAP availability:** Some ccTLDs (including `.in` or `.tk`) do not expose creation dates through `rdap.org`, so domain age safely falls back to `"unknown"`.
-- **Headless / JS redirects:** Live checks use `HEAD` requests for speed and safety; client-side JavaScript or meta-refresh redirects are not executed.
+- **Headless / JS redirects:** Live checks use `HEAD` requests (`1.5s` per-check timeout, `2.5s` total live-check cap) for speed and safety; client-side JavaScript or meta-refresh redirects are not executed.
 - **No persistence or user accounts:** Analyses run statelessly per request; message content is never logged to the server console.
+- **In-memory rate limiting:** Per-IP rate limiting (`60 req / 60s`) and burst protection are stored in-memory per serverless instance and reset on cold Vercel containers (no external Redis store).
+- **CSP inline allowances:** The Content-Security-Policy allows `'unsafe-inline'` in `script-src` and `style-src` to support Next.js static hydration and Tailwind CSS styles.
 
 ---
 

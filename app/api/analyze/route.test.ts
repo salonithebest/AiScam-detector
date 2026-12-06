@@ -248,7 +248,7 @@ describe("POST /api/analyze", () => {
     expect(res.status).toBe(413);
   });
 
-  it("enforces per-IP rate limiting with 429 after 20 requests", async () => {
+  it("enforces per-IP rate limiting with 429 after 60 requests", async () => {
     delete process.env.GEMINI_API_KEY;
     const makeIpReq = () =>
       new Request("https://example.test/api/analyze", {
@@ -260,7 +260,7 @@ describe("POST /api/analyze", () => {
         body: JSON.stringify({ text: "Hello test", status: "not_clicked" }),
       });
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 60; i++) {
       const r = await POST(makeIpReq());
       expect(r.status).toBe(200);
     }
