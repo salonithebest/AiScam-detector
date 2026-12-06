@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,8 +11,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
 import type { AnalyzeResponse, UserStatus } from "@/lib/schemas";
 import { ActionPlanCard } from "./action-plan-card";
 import { ForensicDetails } from "./forensic-details";
@@ -20,12 +28,14 @@ import { InlineHighlighter } from "./inline-highlighter";
 import { VerdictCard } from "./verdict-card";
 import {
   AlertCircle,
+  CheckCircle2,
   Loader2,
   Moon,
   RotateCcw,
   SearchCheck,
   ShieldCheck,
   Sun,
+  X,
 } from "lucide-react";
 
 const STATUS_BUTTONS: Array<{ value: UserStatus; label: string }> = [
@@ -34,15 +44,52 @@ const STATUS_BUTTONS: Array<{ value: UserStatus; label: string }> = [
   { value: "shared_sensitive", label: "Shared OTP / UPI PIN / paid" },
 ];
 
+const LOADING_MESSAGES = [
+  "Scanning URLs, homoglyphs, and urgency patterns...",
+  "Checking redirects and RDAP domain age (2s timeout)...",
+  "Running Gemini psychological-tactic explanation...",
+];
+
+interface ToastState {
+  id: number;
+  type: "error" | "info" | "success";
+  title: string;
+  message: string;
+}
+
 export function ScamShieldApp() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<UserStatus>("not_clicked");
+  const [selectedDemo, setSelectedDemo] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [analyzedText, setAnalyzedText] = useState("");
   const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      setLoadingStep(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setLoadingStep((prev) => (prev + 1) % LOADING_MESSAGES.length);
+    }, 1100);
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  function showToast(type: ToastState["type"], title: string, message: string) {
+    setToast({ id: Date.now(), type, title, message });
+  }
 
   function toggleTheme() {
     const root = document.documentElement;
@@ -51,12 +98,30 @@ export function ScamShieldApp() {
     setIsDark(nextDark);
   }
 
+  function handleSelectDemo(scenarioId: string | null) {
+    if (!scenarioId) return;
+    const found = DEMO_SCENARIOS.find((s) => s.id === scenarioId);
+    if (!found) return;
+    setSelectedDemo(found.id);
+    setText(found.text);
+    setUrl(found.url);
+    setErrorMsg(null);
+    setResult(null);
+    showToast(
+      "info",
+      "Demo Scenario Loaded",
+      `Loaded "${found.label}". Click Analyze to inspect the risk indicators.`
+    );
+  }
+
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
 
     if (!text.trim() && !url.trim()) {
-      setErrorMsg("Paste a message or enter a URL before running an analysis.");
+      const msg = "Paste a message or enter a URL before running an analysis.";
+      setErrorMsg(msg);
+      showToast("error", "Input Required", msg);
       return;
     }
 
@@ -70,14 +135,34 @@ export function ScamShieldApp() {
 
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data?.error ?? "Unable to analyze the content right now.");
+        const err = data?.error ?? "Unable to analyze the content right now.";
+        setErrorMsg(err);
+        showToast("error", "Analysis Error", err);
         return;
       }
 
+      const parsed = data as AnalyzeResponse;
       setAnalyzedText(text);
-      setResult(data as AnalyzeResponse);
+      setResult(parsed);
+
+      if (parsed.ai_unavailable) {
+        showToast(
+          "info",
+          "Heuristic Mode Active",
+          parsed.ai_notice ??
+            "Gemini AI key is not set; deterministic risk indicators were computed."
+        );
+      } else {
+        showToast(
+          "success",
+          `Verdict: ${parsed.riskLabel} (${parsed.score}/100)`,
+          "Forensic and AI tactic inspection complete."
+        );
+      }
     } catch {
-      setErrorMsg("Network error while contacting the analyzer. Please try again.");
+      const err = "Network error while contacting the analyzer. Please try again.";
+      setErrorMsg(err);
+      showToast("error", "Network Error", err);
     } finally {
       setLoading(false);
     }
@@ -86,14 +171,56 @@ export function ScamShieldApp() {
   function handleReset() {
     setText("");
     setUrl("");
+    setSelectedDemo("");
     setStatus("not_clicked");
     setErrorMsg(null);
     setResult(null);
     setAnalyzedText("");
   }
 
+  const activeDemoLabel =
+    DEMO_SCENARIOS.find((s) => s.id === selectedDemo)?.label ??
+    "Load demo scenario";
+
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)]"
+        >
+          <div
+            className={`rounded-xl border p-3.5 shadow-lg backdrop-blur flex items-start gap-2.5 ${
+              toast.type === "error"
+                ? "bg-destructive/15 border-destructive/40 text-destructive dark:bg-destructive/25"
+                : toast.type === "success"
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 bg-card"
+                : "bg-card border-border text-foreground"
+            }`}
+          >
+            {toast.type === "error" ? (
+              <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+            )}
+            <div className="flex-1 text-xs space-y-0.5">
+              <div className="font-semibold">{toast.title}</div>
+              <div className="opacity-90">{toast.message}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Dismiss notification"
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <header className="border-b bg-card/60 backdrop-blur sticky top-0 z-20">
         <div className="mx-auto max-w-4xl px-4 py-3 flex items-center justify-between gap-3">
@@ -129,13 +256,38 @@ export function ScamShieldApp() {
         {/* Input Form */}
         <Card>
           <CardHeader className="pb-4">
-            <CardTitle className="text-lg sm:text-xl">
-              Check a Suspicious Message or Link
-            </CardTitle>
-            <CardDescription>
-              Paste an SMS, WhatsApp forward, email, or link. Deterministic URL forensics run alongside Gemini AI tactic analysis.
-            </CardDescription>
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle className="text-lg sm:text-xl">
+                  Check a Suspicious Message or Link
+                </CardTitle>
+                <CardDescription>
+                  Paste an SMS, WhatsApp forward, email, or link. Deterministic URL forensics run alongside Gemini AI tactic analysis.
+                </CardDescription>
+              </div>
+
+              <div className="shrink-0">
+                <Select value={selectedDemo} onValueChange={handleSelectDemo}>
+                  <SelectTrigger
+                    aria-label="Load demo scenario"
+                    className="w-full sm:w-[230px]"
+                  >
+                    <SelectValue>{activeDemoLabel}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    {DEMO_SCENARIOS.map((sc) => (
+                      <SelectItem key={sc.id} value={sc.id}>
+                        <span className="flex items-center justify-between gap-2 w-full">
+                          <span>{sc.label}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </CardHeader>
+
           <CardContent>
             <form onSubmit={handleAnalyze} className="space-y-4">
               <div className="space-y-1.5">
@@ -191,12 +343,12 @@ export function ScamShieldApp() {
                 </Alert>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button type="submit" disabled={loading} className="gap-2">
                   {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Inspecting signals...
+                      Analyzing...
                     </>
                   ) : (
                     <>
@@ -206,12 +358,17 @@ export function ScamShieldApp() {
                   )}
                 </Button>
 
-                {(text || url || result) && (
+                {loading && (
+                  <span className="text-xs text-muted-foreground animate-pulse">
+                    {LOADING_MESSAGES[loadingStep]}
+                  </span>
+                )}
+
+                {(text || url || result) && !loading && (
                   <Button
                     type="button"
                     variant="ghost"
                     onClick={handleReset}
-                    disabled={loading}
                     className="gap-1.5"
                   >
                     <RotateCcw className="h-4 w-4" />
