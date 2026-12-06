@@ -347,7 +347,7 @@ export function ScamShieldApp() {
                         onClick={() => setStatus(opt.value)}
                         className={
                           isSelected
-                            ? "bg-gradient-to-r from-orange-500 to-amber-500 text-white border-0 shadow-sm shadow-orange-500/20"
+                            ? "bg-gradient-to-r from-rose-500 to-orange-500 text-white border-0 shadow-sm shadow-rose-500/20"
                             : "border-amber-300/70 dark:border-amber-500/30 hover:bg-amber-500/10"
                         }
                       >
@@ -370,7 +370,7 @@ export function ScamShieldApp() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="gap-2 bg-gradient-to-r from-orange-600 via-amber-500 to-rose-500 text-white border-0 shadow-md shadow-orange-500/25 hover:brightness-105 transition-all"
+                  className="gap-2 bg-gradient-to-r from-teal-600 via-emerald-600 to-teal-500 text-white border-0 shadow-md shadow-teal-600/25 hover:brightness-110 transition-all cursor-pointer"
                 >
                   {loading ? (
                     <>
