@@ -35,6 +35,16 @@ describe("live-checks SSRF and fail-open guarantees", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("blocks URLs with embedded credentials or non-80/443 ports", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const credRes = await followRedirectsSafely("https://admin:secret@example.com/login");
+    const portRes = await followRedirectsSafely("https://example.com:8443/internal");
+
+    expect(credRes.status).toBe("blocked_private_ip");
+    expect(portRes.status).toBe("blocked_private_ip");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("marks a public domain with DNS failure as unverified, not blocked_private_ip", async () => {
     vi.spyOn(dns, "lookup").mockRejectedValue(new Error("ENOTFOUND"));
     const fetchSpy = vi.spyOn(globalThis, "fetch");

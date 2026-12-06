@@ -24,6 +24,9 @@ export interface LiveUrlCheckResult {
 
 const MAX_REDIRECT_HOPS = 3;
 const LIVE_CHECK_TIMEOUT_MS = 2000;
+const ALLOWED_PORTS = new Set(["", "80", "443"]);
+const MAX_RDAP_BYTES = 256 * 1024;
+const VALID_DOMAIN_RE = /^[a-z0-9.-]{1,253}$/;
 
 export function isBlockedIpAddress(ip: string): boolean {
   const clean = ip.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
@@ -153,6 +156,14 @@ export async function followRedirectsSafely(
       return { chain, finalUrl: currentUrl, hops: hop, status: "failed" };
     }
 
+    if (parsed.username || parsed.password) {
+      return { chain, finalUrl: currentUrl, hops: hop, status: "blocked_private_ip" };
+    }
+
+    if (!ALLOWED_PORTS.has(parsed.port)) {
+      return { chain, finalUrl: currentUrl, hops: hop, status: "blocked_private_ip" };
+    }
+
     const hostCheck = await classifyHostForFetch(parsed.hostname);
     if (hostCheck === "blocked_private_ip") {
       return {
@@ -181,6 +192,7 @@ export async function followRedirectsSafely(
           "User-Agent": "AIScamShield-LinkInspector/1.0",
         },
       });
+      await response.body?.cancel();
 
       const isRedirect =
         response.status >= 300 &&
@@ -197,7 +209,7 @@ export async function followRedirectsSafely(
       }
 
       const location = response.headers.get("location");
-      if (!location) {
+      if (!location || location.length > 2048) {
         return {
           chain,
           finalUrl: currentUrl,
@@ -251,7 +263,11 @@ export async function lookupDomainAgeRdap(registrableDomain: string): Promise<{
   domainAgeLabel: string;
   registeredAt: string | null;
 }> {
-  if (!registrableDomain || net.isIP(registrableDomain)) {
+  if (
+    !registrableDomain ||
+    net.isIP(registrableDomain) ||
+    !VALID_DOMAIN_RE.test(registrableDomain.toLowerCase())
+  ) {
     return { domainAgeDays: null, domainAgeLabel: "unknown", registeredAt: null };
   }
 
@@ -268,10 +284,22 @@ export async function lookupDomainAgeRdap(registrableDomain: string): Promise<{
     );
 
     if (!res.ok) {
+      await res.body?.cancel();
       return { domainAgeDays: null, domainAgeLabel: "unknown", registeredAt: null };
     }
 
-    const data = (await res.json()) as {
+    const contentLength = Number(res.headers.get("content-length") ?? "0");
+    if (contentLength > MAX_RDAP_BYTES) {
+      await res.body?.cancel();
+      return { domainAgeDays: null, domainAgeLabel: "unknown", registeredAt: null };
+    }
+
+    const rawText = await res.text();
+    if (rawText.length > MAX_RDAP_BYTES) {
+      return { domainAgeDays: null, domainAgeLabel: "unknown", registeredAt: null };
+    }
+
+    const data = JSON.parse(rawText) as {
       events?: Array<{ eventAction?: string; eventDate?: string }>;
     };
 
