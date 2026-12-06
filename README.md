@@ -29,7 +29,7 @@ flowchart LR
 
 - **Framework:** Next.js 16 (App Router) + TypeScript
 - **Styling & UI:** Tailwind CSS v4 + shadcn/ui (`@base-ui/react`) + `lucide-react`
-- **AI Reasoning:** Google Gemini (`@google/genai`, model `gemini-2.5-flash`) with JSON response schema
+- **AI Reasoning:** Google Gemini (`@google/genai`, model `gemini-3.5-flash-lite`) with JSON response schema
 - **Validation:** Zod (`zod`)
 - **Testing:** Vitest (`vitest`)
 - **Deploy Target:** Vercel

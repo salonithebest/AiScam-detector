@@ -16,7 +16,7 @@ import {
   GeminiAnalysisSchema,
 } from "@/lib/schemas";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = 10_000;
 const RETRY_BACKOFF_MS = 1500;
 

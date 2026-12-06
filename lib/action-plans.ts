@@ -157,8 +157,11 @@ export function buildSummarizedReasons(findings: ForensicFinding[]): string[] {
     const label = CATEGORY_SUMMARY_NAMES[cat] ?? cat;
 
     if (items.length > 1) {
+      const count = uniqueSpans.length || items.length;
       const primaryReason = uniqueReasons[0] ?? "";
-      const summaryLine = `${label} (${uniqueSpans.length || items.length} phrases)${
+      const countLabel =
+        count > 1 ? ` (${count} phrases)` : "";
+      const summaryLine = `${label}${countLabel}${
         primaryReason ? `: ${primaryReason}` : ""
       }`;
       const norm = summaryLine.toLowerCase();
