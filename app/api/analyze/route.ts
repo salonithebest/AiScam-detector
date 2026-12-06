@@ -5,6 +5,8 @@ import { runLiveUrlChecks } from "@/lib/live-checks";
 import {
   buildFallbackActionPlans,
   buildFallbackSummary,
+  buildSummarizedReasons,
+  deduplicateStrings,
   deriveFallbackTactics,
 } from "@/lib/action-plans";
 import {
@@ -163,12 +165,7 @@ export async function POST(req: Request) {
   let geminiScore: number | null = null;
   let summary = fallbackSummary;
   let tactics = fallbackTactics;
-  let explanationPoints =
-    combinedFindings.length > 0
-      ? combinedFindings.slice(0, 4).map((f) => f.reason)
-      : [
-          "No suspicious URLs, urgency traps, or credential-harvesting patterns were matched by the deterministic engine.",
-        ];
+  let explanationPoints = buildSummarizedReasons(combinedFindings);
   let actionPlansByStatus = fallbackPlans;
   let aiUnavailable = false;
   let aiNotice: string | undefined;
@@ -197,6 +194,7 @@ export async function POST(req: Request) {
           host: lc.host,
           registrable_domain: lc.registrableDomain,
           redirect_status: lc.redirectStatus,
+          redirect_reason: lc.redirectReason ?? null,
           redirect_hops: lc.redirectHops,
           final_url: lc.finalUrl,
           domain_age: lc.domainAgeLabel,
@@ -206,8 +204,8 @@ export async function POST(req: Request) {
       const systemPrompt = [
         "You are AI Scam Shield's analyst.",
         "You are given a user-submitted message/URL AND verified deterministic forensic facts.",
-        "Treat the forensic facts (URL findings, redirects, domain age) as ground truth—do NOT contradict or invent domain/WHOIS facts.",
-        "Your job is to classify psychological manipulation tactics (urgency, authority_impersonation, fear, greed, credential_payment_trap), explain clearly in plain English why the content is risky or appears legitimate, and generate practical, non-alarmist action plans for all three user states: not_clicked, clicked, and shared_sensitive.",
+        "Treat the forensic facts (URL findings, redirects, domain age) as ground truth—do NOT contradict or invent domain/WHOIS facts. If redirect_status is 'unverified', treat redirects simply as unverified ('Could not verify redirects'), never as a blocked private IP or added penalty.",
+        "Your job is to classify psychological manipulation tactics (urgency, authority_impersonation, fear, greed, credential_payment_trap), explain clearly in plain English without duplicate bullets why the content is risky or appears legitimate, and generate practical, non-alarmist action plans for all three user states: not_clicked, clicked, and shared_sensitive.",
         "Never claim 100% certainty; frame outputs as risk indicators.",
         "If the message is a legitimate bank/service OTP alert containing 'Do not share your OTP' and no suspicious URLs or traps, keep risk_score low (0-20).",
         "If the result is High Risk or involves credential/payment exposure in shared_sensitive, include India's cybercrime helpline 1930 and cybercrime.gov.in in the shared_sensitive steps.",
@@ -254,7 +252,8 @@ export async function POST(req: Request) {
       finalScore = Math.max(0, Math.min(100, blended));
       summary = g.summary;
       tactics = g.tactics;
-      explanationPoints = g.explanation_points.length > 0 ? g.explanation_points : explanationPoints;
+      const dedupedPoints = deduplicateStrings(g.explanation_points);
+      explanationPoints = dedupedPoints.length > 0 ? dedupedPoints : explanationPoints;
       actionPlansByStatus = g.action_plans;
     } catch {
       aiUnavailable = true;

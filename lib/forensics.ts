@@ -763,30 +763,61 @@ export function analyzeForensics(input: {
     0
   );
 
-  // Score calculation
-  let rawScore = 0;
-  let sev1Count = 0;
-  const distinctGroups = new Set<string>();
+  // Score calculation with per-category caps so moderate scams do not saturate at 100
+  const CATEGORY_CAPS: Record<string, number> = {
+    url: 72,
+    urgency: 22,
+    authority: 20,
+    credentials_payment: 38,
+    greed: 28,
+  };
+
+  const groupScores = new Map<string, number>();
+  const groupMaxSeverity = new Map<string, number>();
 
   for (const f of uniqueScoringFindings) {
     const group = f.category.startsWith("url_") ? "url" : f.category;
-    distinctGroups.add(group);
+    const prev = groupScores.get(group) ?? 0;
+    const isFirstInGroup = !groupScores.has(group);
 
-    if (f.severity === 1) {
-      sev1Count += 1;
-      if (sev1Count <= 3) rawScore += 8;
-    } else if (f.severity === 2) {
-      rawScore += 20;
+    let delta = 0;
+    if (isFirstInGroup) {
+      if (f.severity === 3) {
+        delta = group === "url" ? 34 : 32;
+      } else if (f.severity === 2) {
+        if (group === "greed") delta = 20;
+        else if (group === "url") delta = 10;
+        else delta = 16;
+      } else {
+        delta = 7;
+      }
     } else {
-      rawScore += 36;
+      if (f.severity === 3) {
+        delta = group === "url" ? 18 : 6;
+      } else {
+        delta = group === "url" ? 10 : 4;
+      }
     }
+
+    const cap = CATEGORY_CAPS[group] ?? 24;
+    groupScores.set(group, Math.min(cap, prev + delta));
+    groupMaxSeverity.set(
+      group,
+      Math.max(groupMaxSeverity.get(group) ?? 0, f.severity)
+    );
   }
 
-  // Multi-vector synergy bonus (e.g. suspicious URL + urgency + authority)
-  if (distinctGroups.size >= 3) {
-    rawScore += 16;
-  } else if (distinctGroups.size === 2) {
-    rawScore += 8;
+  let rawScore = 0;
+  for (const val of groupScores.values()) {
+    rawScore += val;
+  }
+
+  // Multi-vector synergy bonus across distinct high-signal categories (severity >= 2)
+  const highSignalGroups = Array.from(groupMaxSeverity.values()).filter(
+    (sev) => sev >= 2
+  ).length;
+  if (highSignalGroups >= 2) {
+    rawScore += 14;
   }
 
   // Severity-3 floor: never allow a severity-3 signal to look Safe

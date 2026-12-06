@@ -56,7 +56,9 @@ export function InlineHighlighter({
       const key = `${f.start}:${f.end}`;
       const existing = byRange.get(key);
       if (existing) {
-        existing.items.push(f);
+        if (!existing.items.some((i) => i.reason === f.reason)) {
+          existing.items.push(f);
+        }
         if (f.severity > existing.maxSeverity) {
           existing.maxSeverity = f.severity;
         }

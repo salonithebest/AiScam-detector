@@ -106,6 +106,87 @@ export function deriveFallbackTactics(
   return out;
 }
 
+const CATEGORY_SUMMARY_NAMES: Record<ForensicFinding["category"], string> = {
+  url_ip_host: "Raw IP link",
+  url_shortener: "Shortened URL",
+  url_suspicious_tld: "High-risk domain TLD",
+  url_punycode: "Punycode lookalike domain",
+  url_brand_lookalike: "Brand lookalike domain",
+  url_hyphenated_brand: "Deceptive domain pattern",
+  url_excessive_subdomains: "Excessive subdomains",
+  urgency: "Urgency wording",
+  authority: "Authority reference",
+  credentials_payment: "Credential / payment wording",
+  greed: "Job-lure / reward wording",
+};
+
+export function deduplicateStrings(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function buildSummarizedReasons(findings: ForensicFinding[]): string[] {
+  if (findings.length === 0) {
+    return [
+      "No suspicious URLs, urgency traps, or credential-harvesting patterns were matched by the deterministic engine.",
+    ];
+  }
+
+  const byCategory = new Map<ForensicFinding["category"], ForensicFinding[]>();
+  for (const f of findings) {
+    const list = byCategory.get(f.category) ?? [];
+    list.push(f);
+    byCategory.set(f.category, list);
+  }
+
+  const lines: string[] = [];
+  const seenReason = new Set<string>();
+
+  for (const [cat, items] of byCategory.entries()) {
+    const uniqueReasons = deduplicateStrings(items.map((i) => i.reason));
+    const uniqueSpans = deduplicateStrings(items.map((i) => i.span));
+    const label = CATEGORY_SUMMARY_NAMES[cat] ?? cat;
+
+    if (items.length > 1) {
+      const primaryReason = uniqueReasons[0] ?? "";
+      const summaryLine = `${label} (${uniqueSpans.length || items.length} phrases)${
+        primaryReason ? `: ${primaryReason}` : ""
+      }`;
+      const norm = summaryLine.toLowerCase();
+      if (!seenReason.has(norm)) {
+        seenReason.add(norm);
+        lines.push(summaryLine);
+      }
+      for (const extra of uniqueReasons.slice(1)) {
+        const extraNorm = extra.toLowerCase();
+        if (!seenReason.has(extraNorm)) {
+          seenReason.add(extraNorm);
+          lines.push(extra);
+        }
+      }
+    } else {
+      for (const r of uniqueReasons) {
+        const norm = r.toLowerCase();
+        if (!seenReason.has(norm)) {
+          seenReason.add(norm);
+          lines.push(r);
+        }
+      }
+    }
+  }
+
+  return lines.slice(0, 5);
+}
+
 export function buildFallbackSummary(
   riskLabel: RiskLabel,
   findings: ForensicFinding[],

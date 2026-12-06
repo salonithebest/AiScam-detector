@@ -57,12 +57,13 @@ describe("forensics deterministic detection engine", () => {
     expect(subIpRes.heuristicScore).toBeGreaterThanOrEqual(70);
   });
 
-  it("Case 4: flags fake work-from-home job offer & greed + processing fee scam", () => {
+  it("Case 4: flags fake work-from-home job offer & greed + processing fee scam in 80-90 range", () => {
     const res = analyzeForensics({
       text: "Congratulations! Part-time job offer: work from home and earn Rs. 5,000 per day! Pay a small registration fee via UPI collect request to start.",
     });
 
-    expect(res.heuristicScore).toBeGreaterThanOrEqual(70);
+    expect(res.heuristicScore).toBeGreaterThanOrEqual(80);
+    expect(res.heuristicScore).toBeLessThanOrEqual(90);
     expect(res.riskLabel).toBe("High Risk");
     expect(res.findings.some((f) => f.category === "greed")).toBe(true);
     expect(res.findings.some((f) => f.category === "credentials_payment")).toBe(true);

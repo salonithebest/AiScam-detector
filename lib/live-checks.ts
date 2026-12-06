@@ -10,7 +10,13 @@ export interface LiveUrlCheckResult {
   redirectChain: string[];
   finalUrl: string;
   redirectHops: number;
-  redirectStatus: "checked" | "blocked_private_ip" | "skipped" | "failed";
+  redirectStatus:
+    | "checked"
+    | "blocked_private_ip"
+    | "unverified"
+    | "skipped"
+    | "failed";
+  redirectReason?: string;
   domainAgeDays: number | null;
   domainAgeLabel: string; // e.g. "14 days", "6.2 years", or "unknown"
   registeredAt: string | null;
@@ -85,14 +91,24 @@ function isBlockedIpv6(ip: string): boolean {
   return false;
 }
 
-async function isHostSafeToFetch(hostname: string): Promise<boolean> {
+type HostSafetyClassification = "safe" | "blocked_private_ip" | "unverified";
+
+async function classifyHostForFetch(
+  hostname: string
+): Promise<HostSafetyClassification> {
   const cleanHost = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!cleanHost || cleanHost === "localhost" || cleanHost.endsWith(".localhost") || cleanHost.endsWith(".local")) {
-    return false;
+  if (!cleanHost) return "unverified";
+
+  if (
+    cleanHost === "localhost" ||
+    cleanHost.endsWith(".localhost") ||
+    cleanHost.endsWith(".local")
+  ) {
+    return "blocked_private_ip";
   }
 
   if (net.isIP(cleanHost)) {
-    return !isBlockedIpAddress(cleanHost);
+    return isBlockedIpAddress(cleanHost) ? "blocked_private_ip" : "safe";
   }
 
   try {
@@ -101,10 +117,15 @@ async function isHostSafeToFetch(hostname: string): Promise<boolean> {
       setTimeout(() => reject(new Error("DNS timeout")), LIVE_CHECK_TIMEOUT_MS)
     );
     const records = await Promise.race([lookupPromise, timeoutPromise]);
-    if (!records || records.length === 0) return false;
-    return records.every((rec) => !isBlockedIpAddress(rec.address));
+    if (!records || records.length === 0) return "unverified";
+
+    // Only block when a resolved IP is actually private, loopback, or link-local
+    if (records.some((rec) => isBlockedIpAddress(rec.address))) {
+      return "blocked_private_ip";
+    }
+    return "safe";
   } catch {
-    return false;
+    return "unverified";
   }
 }
 
@@ -114,7 +135,8 @@ export async function followRedirectsSafely(
   chain: string[];
   finalUrl: string;
   hops: number;
-  status: "checked" | "blocked_private_ip" | "failed";
+  status: "checked" | "blocked_private_ip" | "unverified" | "failed";
+  reason?: string;
 }> {
   const chain: string[] = [startUrl];
   let currentUrl = startUrl;
@@ -131,13 +153,22 @@ export async function followRedirectsSafely(
       return { chain, finalUrl: currentUrl, hops: hop, status: "failed" };
     }
 
-    const safe = await isHostSafeToFetch(parsed.hostname);
-    if (!safe) {
+    const hostCheck = await classifyHostForFetch(parsed.hostname);
+    if (hostCheck === "blocked_private_ip") {
       return {
         chain,
         finalUrl: currentUrl,
         hops: hop,
         status: "blocked_private_ip",
+      };
+    }
+    if (hostCheck === "unverified") {
+      return {
+        chain,
+        finalUrl: currentUrl,
+        hops: hop,
+        status: "unverified",
+        reason: "Could not verify redirects",
       };
     }
 
@@ -308,6 +339,7 @@ export async function runLiveUrlChecks(
               finalUrl: u.normalizedUrl,
               hops: 0,
               status: "skipped" as const,
+              reason: undefined,
             }),
         lookupDomainAgeRdap(u.registrableDomain),
       ]);
@@ -321,6 +353,7 @@ export async function runLiveUrlChecks(
         finalUrl: redirectOutcome.finalUrl,
         redirectHops: redirectOutcome.hops,
         redirectStatus: redirectOutcome.status,
+        redirectReason: redirectOutcome.reason,
         domainAgeDays: rdapOutcome.domainAgeDays,
         domainAgeLabel: rdapOutcome.domainAgeLabel,
         registeredAt: rdapOutcome.registeredAt,

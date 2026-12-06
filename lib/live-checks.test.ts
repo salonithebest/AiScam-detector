@@ -1,3 +1,4 @@
+import dns from "node:dns/promises";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   followRedirectsSafely,
@@ -31,6 +32,30 @@ describe("live-checks SSRF and fail-open guarantees", () => {
     expect(res1.status).toBe("blocked_private_ip");
     expect(res2.status).toBe("blocked_private_ip");
     expect(res3.status).toBe("blocked_private_ip");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("marks a public domain with DNS failure as unverified, not blocked_private_ip", async () => {
+    vi.spyOn(dns, "lookup").mockRejectedValue(new Error("ENOTFOUND"));
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const res = await followRedirectsSafely("https://hr-rewards-onboarding.xyz/apply");
+
+    expect(res.status).toBe("unverified");
+    expect(res.status).not.toBe("blocked_private_ip");
+    expect(res.reason).toBe("Could not verify redirects");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("blocks a domain only when DNS resolves to a private/loopback IP", async () => {
+    vi.spyOn(dns, "lookup").mockResolvedValue([
+      { address: "127.0.0.1", family: 4 },
+    ] as unknown as Awaited<ReturnType<typeof dns.lookup>>);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const res = await followRedirectsSafely("https://rebind-test.example/login");
+
+    expect(res.status).toBe("blocked_private_ip");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
