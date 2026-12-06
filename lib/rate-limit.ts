@@ -5,18 +5,27 @@ interface RateLimitBucket {
 
 const DEFAULT_WINDOW_MS = 60_000;
 const DEFAULT_MAX_REQUESTS = 20;
+const DEFAULT_GLOBAL_MAX_REQUESTS = 120;
 const MAX_TRACKED_KEYS = 2000;
 
 const buckets = new Map<string, RateLimitBucket>();
 
 export function extractClientIp(req: Request): string {
+  // Prefer platform-verified proxy headers that cannot be spoofed by clients on Vercel/Cloudflare
+  const vercelIp = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp.slice(0, 64);
+
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const firstHop = forwarded.split(",")[0]?.trim();
     if (firstHop) return firstHop.slice(0, 64);
   }
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 64);
   return "anonymous";
 }
 
@@ -61,6 +70,18 @@ export function checkRateLimit(
     remaining: Math.max(0, maxRequests - existing.count),
     retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
   };
+}
+
+export function checkGlobalBurstLimit(
+  now: number = Date.now(),
+  maxRequests: number = DEFAULT_GLOBAL_MAX_REQUESTS
+): { allowed: boolean; retryAfterSeconds: number } {
+  const res = checkRateLimit("__global__", {
+    windowMs: DEFAULT_WINDOW_MS,
+    maxRequests,
+    now,
+  });
+  return { allowed: res.allowed, retryAfterSeconds: res.retryAfterSeconds };
 }
 
 export function resetRateLimiterForTests(): void {

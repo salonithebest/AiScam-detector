@@ -675,6 +675,23 @@ export function analyzeForensics(input: {
     allFindings.push(...inspectUrlSignals(u));
   }
 
+  // Flag hidden Unicode bidirectional override characters (Trojan-Source / filename spoofing)
+  const bidiRegex = /[\u202A-\u202E\u2066-\u2069]+/g;
+  for (const match of text.matchAll(bidiRegex)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    allFindings.push({
+      span: match[0],
+      start,
+      end,
+      category: "url_punycode",
+      reason:
+        "Contains hidden bidirectional text override characters often used to disguise phishing links or filenames.",
+      severity: 3,
+      source: "text",
+    });
+  }
+
   // Protective security notice detection (e.g. "Do not share your OTP with anyone")
   const protectiveMatch = text.match(PROTECTIVE_WARNING_REGEX);
   const hasProtectiveWarning = Boolean(protectiveMatch);

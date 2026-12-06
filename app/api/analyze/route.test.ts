@@ -298,4 +298,34 @@ describe("POST /api/analyze", () => {
     expect(json.summary).not.toContain("<script>");
     expect(json.explanationPoints[0]).not.toContain("<img");
   });
+
+  it("rejects non-JSON Content-Type with 415 and cross-origin requests with 403", async () => {
+    const nonJsonReq = new Request("https://example.test/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ text: "hello", status: "not_clicked" }),
+    });
+    const nonJsonRes = await POST(nonJsonReq);
+    expect(nonJsonRes.status).toBe(415);
+
+    const crossOriginReq = new Request("https://example.test/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil-attacker.example",
+        Host: "example.test",
+      },
+      body: JSON.stringify({ text: "hello", status: "not_clicked" }),
+    });
+    const crossOriginRes = await POST(crossOriginReq);
+    expect(crossOriginRes.status).toBe(403);
+  });
+
+  it("sets strict no-store Cache-Control headers on API responses", async () => {
+    delete process.env.GEMINI_API_KEY;
+    const res = await POST(makeAnalyzeRequest("Hello normal message"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toContain("no-store");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
 });

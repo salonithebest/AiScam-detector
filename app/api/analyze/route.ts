@@ -15,12 +15,58 @@ import {
   AnalyzeResponseSchema,
   GeminiAnalysisSchema,
 } from "@/lib/schemas";
-import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
+import {
+  checkGlobalBurstLimit,
+  checkRateLimit,
+  extractClientIp,
+} from "@/lib/rate-limit";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = 10_000;
 const RETRY_BACKOFF_MS = 1500;
 const MAX_REQUEST_BYTES = 32 * 1024;
+
+function jsonNoStore(
+  body: unknown,
+  init?: { status?: number; headers?: Record<string, string> }
+) {
+  return NextResponse.json(body, {
+    status: init?.status ?? 200,
+    headers: {
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
+      Pragma: "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      ...(init?.headers ?? {}),
+    },
+  });
+}
+
+function isSameOriginRequest(req: Request): boolean {
+  const fetchSite = req.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite === "cross-site") {
+    return false;
+  }
+
+  const origin = req.headers.get("origin");
+  if (!origin) {
+    return true;
+  }
+
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const requestHost = (
+      req.headers.get("x-forwarded-host") ??
+      req.headers.get("host") ??
+      new URL(req.url).host
+    )
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(originHost) && originHost === requestHost;
+  } catch {
+    return false;
+  }
+}
 
 function sanitizeForLlm(input: string): string {
   // Remove ASCII control characters (except \n, \r, \t) and Unicode bidirectional overrides
@@ -205,14 +251,43 @@ const GEMINI_RESPONSE_SCHEMA = {
 };
 
 export async function POST(req: Request) {
-  // 0a. Per-IP sliding-window rate limiting
+  // 0. Enforce Same-Origin & strict JSON Content-Type (CSRF / MIME confusion defense)
+  if (!isSameOriginRequest(req)) {
+    return jsonNoStore(
+      { error: "Cross-origin requests are not allowed." },
+      { status: 403 }
+    );
+  }
+
+  const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return jsonNoStore(
+      { error: "Content-Type must be application/json." },
+      { status: 415 }
+    );
+  }
+
+  // 0a. Global burst protection + per-IP sliding-window rate limiting
+  const burstCheck = checkGlobalBurstLimit();
+  if (!burstCheck.allowed) {
+    return jsonNoStore(
+      { error: "Service is busy. Please retry shortly." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(burstCheck.retryAfterSeconds),
+        },
+      }
+    );
+  }
+
   const clientIp = extractClientIp(req);
   const rateCheck = checkRateLimit(clientIp, {
     windowMs: 60_000,
     maxRequests: 20,
   });
   if (!rateCheck.allowed) {
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error: "Too many requests. Please wait a minute before analyzing again.",
       },
@@ -228,7 +303,7 @@ export async function POST(req: Request) {
   // 0b. Enforce strict body size cap before JSON parsing
   const declaredLen = Number(req.headers.get("content-length") ?? "0");
   if (declaredLen > MAX_REQUEST_BYTES) {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Request payload exceeds maximum allowed size (32 KB)." },
       { status: 413 }
     );
@@ -238,14 +313,14 @@ export async function POST(req: Request) {
   try {
     rawBodyText = await req.text();
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Unable to read request body." },
       { status: 400 }
     );
   }
 
   if (Buffer.byteLength(rawBodyText, "utf8") > MAX_REQUEST_BYTES) {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Request payload exceeds maximum allowed size (32 KB)." },
       { status: 413 }
     );
@@ -255,7 +330,7 @@ export async function POST(req: Request) {
   try {
     rawBody = JSON.parse(rawBodyText);
   } catch {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Invalid JSON request body." },
       { status: 400 }
     );
@@ -263,7 +338,7 @@ export async function POST(req: Request) {
 
   const parsedInput = AnalyzeRequestSchema.safeParse(rawBody);
   if (!parsedInput.success) {
-    return NextResponse.json(
+    return jsonNoStore(
       {
         error:
           parsedInput.error.issues[0]?.message ??
@@ -516,11 +591,11 @@ export async function POST(req: Request) {
 
   const validatedResponse = AnalyzeResponseSchema.safeParse(payload);
   if (!validatedResponse.success) {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Internal validation error while preparing risk report." },
       { status: 500 }
     );
   }
 
-  return NextResponse.json(validatedResponse.data, { status: 200 });
+  return jsonNoStore(validatedResponse.data, { status: 200 });
 }

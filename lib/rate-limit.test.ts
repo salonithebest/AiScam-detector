@@ -1,5 +1,10 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { checkRateLimit, extractClientIp, resetRateLimiterForTests } from "./rate-limit";
+import {
+  checkGlobalBurstLimit,
+  checkRateLimit,
+  extractClientIp,
+  resetRateLimiterForTests,
+} from "./rate-limit";
 
 describe("rate-limit", () => {
   beforeEach(() => {
@@ -17,7 +22,6 @@ describe("rate-limit", () => {
     expect(blocked.remaining).toBe(0);
     expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
 
-    // Resets after window passes
     const afterWindow = checkRateLimit("1.2.3.4", {
       windowMs: 60_000,
       maxRequests: 3,
@@ -26,10 +30,20 @@ describe("rate-limit", () => {
     expect(afterWindow.allowed).toBe(true);
   });
 
-  it("extracts first x-forwarded-for hop safely", () => {
+  it("prioritizes platform-verified proxy IP headers over spoofable x-forwarded-for", () => {
     const req = new Request("https://example.test/api/analyze", {
-      headers: { "x-forwarded-for": "203.0.113.10, 10.0.0.1" },
+      headers: {
+        "x-forwarded-for": "9.9.9.9",
+        "x-vercel-forwarded-for": "203.0.113.77",
+      },
     });
-    expect(extractClientIp(req)).toBe("203.0.113.10");
+    expect(extractClientIp(req)).toBe("203.0.113.77");
+  });
+
+  it("enforces global burst limit", () => {
+    const t0 = 2_000_000;
+    expect(checkGlobalBurstLimit(t0, 2).allowed).toBe(true);
+    expect(checkGlobalBurstLimit(t0, 2).allowed).toBe(true);
+    expect(checkGlobalBurstLimit(t0, 2).allowed).toBe(false);
   });
 });

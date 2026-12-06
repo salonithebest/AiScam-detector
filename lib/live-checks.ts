@@ -1,4 +1,7 @@
 import dns from "node:dns/promises";
+import type { LookupAddress, LookupOptions } from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import type { ExtractedUrl } from "./forensics";
 
@@ -58,26 +61,16 @@ function isBlockedIpv4(ip: string): boolean {
   }
   const [a, b] = octets;
 
-  // 0.0.0.0/8 ("this" network)
-  if (a === 0) return true;
-  // 10.0.0.0/8 (RFC1918 private)
-  if (a === 10) return true;
-  // 100.64.0.0/10 (CGNAT)
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  // 127.0.0.0/8 (loopback)
-  if (a === 127) return true;
-  // 169.254.0.0/16 (link-local / cloud metadata)
-  if (a === 169 && b === 254) return true;
-  // 172.16.0.0/12 (RFC1918 private)
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  // 192.0.0.0/24, 192.0.2.0/24
-  if (a === 192 && b === 0) return true;
-  // 192.168.0.0/16 (RFC1918 private)
-  if (a === 192 && b === 168) return true;
-  // 198.18.0.0/15 (benchmarking)
-  if (a === 198 && (b === 18 || b === 19)) return true;
-  // 224.0.0.0/4 multicast & 240.0.0.0/4 reserved
-  if (a >= 224) return true;
+  if (a === 0) return true; // 0.0.0.0/8
+  if (a === 10) return true; // 10.0.0.0/8
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+  if (a === 127) return true; // 127.0.0.0/8 loopback
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 link-local/metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+  if (a === 192 && b === 0) return true; // 192.0.0.0/24
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15
+  if (a >= 224) return true; // multicast & reserved
 
   return false;
 }
@@ -85,33 +78,39 @@ function isBlockedIpv4(ip: string): boolean {
 function isBlockedIpv6(ip: string): boolean {
   const lower = ip.toLowerCase();
   if (lower === "::" || lower === "::1") return true;
-  // Unique local fc00::/7 (fc.. or fd..)
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-  // Link-local fe80::/10 (fe80..febf)
-  if (/^fe[89ab]/.test(lower)) return true;
-  // Multicast ff00::/8
-  if (lower.startsWith("ff")) return true;
+  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // fc00::/7 ULA
+  if (/^fe[89ab]/.test(lower)) return true; // fe80::/10 link-local
+  if (lower.startsWith("ff")) return true; // ff00::/8 multicast
   return false;
 }
 
-type HostSafetyClassification = "safe" | "blocked_private_ip" | "unverified";
+type HostResolution =
+  | { status: "safe"; records: LookupAddress[] }
+  | { status: "blocked_private_ip" }
+  | { status: "unverified" };
 
-async function classifyHostForFetch(
-  hostname: string
-): Promise<HostSafetyClassification> {
+async function classifyHostForFetch(hostname: string): Promise<HostResolution> {
   const cleanHost = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!cleanHost) return "unverified";
+  if (!cleanHost) return { status: "unverified" };
 
   if (
     cleanHost === "localhost" ||
     cleanHost.endsWith(".localhost") ||
-    cleanHost.endsWith(".local")
+    cleanHost.endsWith(".local") ||
+    cleanHost === "metadata.google.internal"
   ) {
-    return "blocked_private_ip";
+    return { status: "blocked_private_ip" };
   }
 
-  if (net.isIP(cleanHost)) {
-    return isBlockedIpAddress(cleanHost) ? "blocked_private_ip" : "safe";
+  const ipVersion = net.isIP(cleanHost);
+  if (ipVersion !== 0) {
+    if (isBlockedIpAddress(cleanHost)) {
+      return { status: "blocked_private_ip" };
+    }
+    return {
+      status: "safe",
+      records: [{ address: cleanHost, family: ipVersion }],
+    };
   }
 
   try {
@@ -120,16 +119,86 @@ async function classifyHostForFetch(
       setTimeout(() => reject(new Error("DNS timeout")), LIVE_CHECK_TIMEOUT_MS)
     );
     const records = await Promise.race([lookupPromise, timeoutPromise]);
-    if (!records || records.length === 0) return "unverified";
+    if (!records || records.length === 0) return { status: "unverified" };
 
     // Only block when a resolved IP is actually private, loopback, or link-local
     if (records.some((rec) => isBlockedIpAddress(rec.address))) {
-      return "blocked_private_ip";
+      return { status: "blocked_private_ip" };
     }
-    return "safe";
+    return { status: "safe", records };
   } catch {
-    return "unverified";
+    return { status: "unverified" };
   }
+}
+
+function createPinnedLookup(records: LookupAddress[]) {
+  return (
+    _hostname: string,
+    options: LookupOptions,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | LookupAddress[],
+      family?: number
+    ) => void
+  ) => {
+    const filtered = options.family
+      ? records.filter((r) => r.family === options.family)
+      : records;
+    const chosen = filtered.length > 0 ? filtered : records;
+
+    if (options.all) {
+      callback(null, chosen);
+      return;
+    }
+    callback(null, chosen[0].address, chosen[0].family);
+  };
+}
+
+function pinnedHeadRequest(
+  targetUrl: URL,
+  verifiedRecords: LookupAddress[]
+): Promise<{ statusCode: number; location: string | null }> {
+  return new Promise((resolve, reject) => {
+    const transport = targetUrl.protocol === "https:" ? https : http;
+    const pinnedLookup = createPinnedLookup(verifiedRecords);
+
+    const req = transport.request(
+      {
+        protocol: targetUrl.protocol,
+        hostname: targetUrl.hostname.replace(/^\[|\]$/g, ""),
+        port: targetUrl.port ? Number(targetUrl.port) : undefined,
+        path: `${targetUrl.pathname}${targetUrl.search}`,
+        method: "HEAD",
+        timeout: LIVE_CHECK_TIMEOUT_MS,
+        lookup: pinnedLookup as unknown as typeof import("node:dns").lookup,
+        headers: {
+          "User-Agent": "AIScamShield-LinkInspector/1.0",
+        },
+        ...(targetUrl.protocol === "https:"
+          ? { servername: targetUrl.hostname.replace(/^\[|\]$/g, "") }
+          : {}),
+      },
+      (res) => {
+        res.resume();
+        const rawLoc = res.headers.location;
+        const location = Array.isArray(rawLoc) ? rawLoc[0] ?? null : rawLoc ?? null;
+        resolve({
+          statusCode: res.statusCode ?? 0,
+          location,
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error("HEAD timeout"));
+    });
+
+    req.on("error", (err) => {
+      reject(err);
+    });
+
+    req.end();
+  });
 }
 
 export async function followRedirectsSafely(
@@ -164,8 +233,8 @@ export async function followRedirectsSafely(
       return { chain, finalUrl: currentUrl, hops: hop, status: "blocked_private_ip" };
     }
 
-    const hostCheck = await classifyHostForFetch(parsed.hostname);
-    if (hostCheck === "blocked_private_ip") {
+    const hostResolution = await classifyHostForFetch(parsed.hostname);
+    if (hostResolution.status === "blocked_private_ip") {
       return {
         chain,
         finalUrl: currentUrl,
@@ -173,7 +242,7 @@ export async function followRedirectsSafely(
         status: "blocked_private_ip",
       };
     }
-    if (hostCheck === "unverified") {
+    if (hostResolution.status === "unverified") {
       return {
         chain,
         finalUrl: currentUrl,
@@ -184,32 +253,13 @@ export async function followRedirectsSafely(
     }
 
     try {
-      const response = await fetch(currentUrl, {
-        method: "HEAD",
-        redirect: "manual",
-        signal: AbortSignal.timeout(LIVE_CHECK_TIMEOUT_MS),
-        headers: {
-          "User-Agent": "AIScamShield-LinkInspector/1.0",
-        },
-      });
-      await response.body?.cancel();
+      const { statusCode, location } = await pinnedHeadRequest(
+        parsed,
+        hostResolution.records
+      );
 
-      const isRedirect =
-        response.status >= 300 &&
-        response.status < 400 &&
-        response.headers.has("location");
-
-      if (!isRedirect) {
-        return {
-          chain,
-          finalUrl: currentUrl,
-          hops: chain.length - 1,
-          status: "checked",
-        };
-      }
-
-      const location = response.headers.get("location");
-      if (!location || location.length > 2048) {
+      const isRedirect = statusCode >= 300 && statusCode < 400 && Boolean(location);
+      if (!isRedirect || !location || location.length > 2048) {
         return {
           chain,
           finalUrl: currentUrl,
@@ -332,14 +382,12 @@ export async function runLiveUrlChecks(
 ): Promise<LiveUrlCheckResult[]> {
   if (extractedUrls.length === 0) return [];
 
-  // Limit live checks to at most 3 URLs to keep latency bounded
   const targets = extractedUrls.slice(0, 3);
 
   const results = await Promise.all(
     targets.map(async (u): Promise<LiveUrlCheckResult> => {
       const shouldTrace = u.shouldLiveCheck || u.source === "url_input";
 
-      // Guard private/loopback/link-local IPs immediately before any check
       if (u.isIpLiteral) {
         const cleanIp = u.host.replace(/^\[|\]$/g, "");
         if (isBlockedIpAddress(cleanIp)) {
