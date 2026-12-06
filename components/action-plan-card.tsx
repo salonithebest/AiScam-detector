@@ -37,11 +37,13 @@ export function ActionPlanCard({
     result.riskLabel === "High Risk" || status === "shared_sensitive";
 
   return (
-    <Card>
+    <Card className="border-amber-200/80 dark:border-amber-500/20 shadow-sm">
       <CardHeader className="pb-3 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <CardTitle className="text-base flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-primary" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-white">
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
             What To Do Now
           </CardTitle>
           <span className="text-xs text-muted-foreground">
@@ -64,10 +66,10 @@ export function ActionPlanCard({
                 role="radio"
                 aria-checked={active}
                 onClick={() => onStatusChange(opt.value)}
-                className={`rounded-lg border p-2.5 text-left transition-all cursor-pointer ${
+                className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                   active
-                    ? "border-primary bg-primary/10 ring-1 ring-primary"
-                    : "border-border bg-card hover:bg-muted/50"
+                    ? "border-orange-500 bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-rose-500/10 ring-1 ring-orange-500/60 shadow-xs"
+                    : "border-amber-200/70 dark:border-amber-500/20 bg-card hover:bg-amber-500/5"
                 }`}
               >
                 <div className="text-sm font-medium">{opt.label}</div>
@@ -83,9 +85,9 @@ export function ActionPlanCard({
           {steps.map((step, idx) => (
             <li
               key={`${status}-${idx}`}
-              className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3 text-sm"
+              className="flex items-start gap-3 rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-gradient-to-r from-amber-50/60 to-orange-50/40 dark:from-amber-950/20 dark:to-orange-950/10 p-3 text-sm"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-600 text-white text-xs font-bold shadow-xs">
                 {idx + 1}
               </span>
               <span className="leading-relaxed">{step}</span>
@@ -94,7 +96,7 @@ export function ActionPlanCard({
         </ol>
 
         {showHelpline && (
-          <Alert variant="destructive" className="border-rose-500/50 bg-rose-500/10">
+          <Alert variant="destructive" className="border-rose-500/50 bg-gradient-to-r from-rose-500/15 via-orange-500/10 to-amber-500/10">
             <ShieldAlert className="h-4 w-4" />
             <AlertTitle className="font-semibold">
               Indian Cybercrime Emergency Support
@@ -106,7 +108,7 @@ export function ActionPlanCard({
               <div className="flex flex-wrap gap-2 pt-1">
                 <a
                   href="tel:1930"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-gradient-to-r from-rose-600 to-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:brightness-105 transition-all shadow-sm no-underline"
                 >
                   <PhoneCall className="h-3.5 w-3.5" />
                   Call Helpline 1930
@@ -115,7 +117,7 @@ export function ActionPlanCard({
                   href="https://cybercrime.gov.in"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-amber-500/10 transition-colors no-underline"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   Report on cybercrime.gov.in

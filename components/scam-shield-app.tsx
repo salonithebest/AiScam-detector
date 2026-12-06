@@ -185,7 +185,7 @@ export function ScamShieldApp() {
     "Load demo scenario";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground bg-[radial-gradient(ellipse_at_top_right,_rgba(251,146,60,0.18),_transparent_48%),radial-gradient(ellipse_at_top_left,_rgba(244,63,94,0.13),_transparent_48%),radial-gradient(ellipse_at_bottom,_rgba(245,158,11,0.10),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_right,_rgba(251,146,60,0.14),_transparent_48%),radial-gradient(ellipse_at_top_left,_rgba(244,63,94,0.12),_transparent_48%)]">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -194,12 +194,12 @@ export function ScamShieldApp() {
           className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)]"
         >
           <div
-            className={`rounded-xl border p-3.5 shadow-lg backdrop-blur flex items-start gap-2.5 ${
+            className={`rounded-xl border p-3.5 shadow-xl backdrop-blur-md flex items-start gap-2.5 ${
               toast.type === "error"
-                ? "bg-destructive/15 border-destructive/40 text-destructive dark:bg-destructive/25"
+                ? "bg-rose-50/95 border-rose-300 text-rose-900 dark:bg-rose-950/90 dark:border-rose-700 dark:text-rose-100"
                 : toast.type === "success"
-                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-200 bg-card"
-                : "bg-card border-border text-foreground"
+                ? "bg-emerald-50/95 border-emerald-300 text-emerald-900 dark:bg-emerald-950/90 dark:border-emerald-700 dark:text-emerald-100"
+                : "bg-amber-50/95 border-amber-300 text-amber-950 dark:bg-amber-950/90 dark:border-amber-700 dark:text-amber-100"
             }`}
           >
             {toast.type === "error" ? (
@@ -224,18 +224,26 @@ export function ScamShieldApp() {
       )}
 
       {/* Header */}
-      <header className="border-b bg-card/60 backdrop-blur sticky top-0 z-20">
+      <header className="border-b border-amber-200/70 dark:border-amber-500/20 bg-card/80 backdrop-blur-md sticky top-0 z-20">
+        <div className="h-1 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500" />
         <div className="mx-auto max-w-4xl px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-md shadow-orange-500/25">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
-                AI Scam Shield
-              </h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Detect · Explain · Prevent Digital Scams
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none bg-gradient-to-r from-orange-600 via-amber-600 to-rose-600 dark:from-amber-400 dark:via-orange-400 dark:to-rose-400 bg-clip-text text-transparent">
+                  AI Scam Shield
+                </h1>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                <span className="font-medium text-amber-700 dark:text-amber-300">Detect</span>
+                {" · "}
+                <span className="font-medium text-orange-700 dark:text-orange-300">Explain</span>
+                {" · "}
+                <span className="font-medium text-rose-700 dark:text-rose-300">Prevent</span>
+                {" Digital Scams"}
               </p>
             </div>
           </div>
@@ -246,9 +254,13 @@ export function ScamShieldApp() {
             size="sm"
             onClick={toggleTheme}
             aria-label="Toggle dark mode"
-            className="gap-1.5"
+            className="gap-1.5 border-amber-300/70 dark:border-amber-500/30 hover:bg-amber-500/10"
           >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {isDark ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-orange-600" />
+            )}
             <span className="hidden sm:inline">{isDark ? "Light" : "Dark"}</span>
           </Button>
         </div>
@@ -256,7 +268,8 @@ export function ScamShieldApp() {
 
       <main className="mx-auto max-w-4xl px-4 py-6 sm:py-8 space-y-6">
         {/* Input Form */}
-        <Card>
+        <Card className="overflow-hidden border-amber-200/80 dark:border-amber-500/25 shadow-lg shadow-orange-500/5">
+          <div className="h-1.5 w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500" />
           <CardHeader className="pb-4">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
               <div className="space-y-1">
@@ -272,7 +285,7 @@ export function ScamShieldApp() {
                 <Select value={selectedDemo} onValueChange={handleSelectDemo}>
                   <SelectTrigger
                     aria-label="Load demo scenario"
-                    className="w-full sm:w-[230px]"
+                    className="w-full sm:w-[230px] border-amber-300/80 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/30"
                   >
                     <SelectValue>{activeDemoLabel}</SelectValue>
                   </SelectTrigger>
@@ -301,7 +314,7 @@ export function ScamShieldApp() {
                   rows={5}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  className="resize-y font-sans text-sm"
+                  className="resize-y font-sans text-sm border-amber-200/80 dark:border-amber-500/25 focus-visible:ring-orange-500/40 bg-background/80"
                 />
               </div>
 
@@ -314,7 +327,7 @@ export function ScamShieldApp() {
                   type="text"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
-                  className="font-mono text-sm"
+                  className="font-mono text-sm border-amber-200/80 dark:border-amber-500/25 focus-visible:ring-orange-500/40 bg-background/80"
                 />
               </div>
 
@@ -323,17 +336,25 @@ export function ScamShieldApp() {
                   What have you done so far?
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {STATUS_BUTTONS.map((opt) => (
-                    <Button
-                      key={opt.value}
-                      type="button"
-                      variant={status === opt.value ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setStatus(opt.value)}
-                    >
-                      {opt.label}
-                    </Button>
-                  ))}
+                  {STATUS_BUTTONS.map((opt) => {
+                    const isSelected = status === opt.value;
+                    return (
+                      <Button
+                        key={opt.value}
+                        type="button"
+                        variant={isSelected ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setStatus(opt.value)}
+                        className={
+                          isSelected
+                            ? "bg-gradient-to-r from-orange-500 to-amber-500 text-white border-0 shadow-sm shadow-orange-500/20"
+                            : "border-amber-300/70 dark:border-amber-500/30 hover:bg-amber-500/10"
+                        }
+                      >
+                        {opt.label}
+                      </Button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -346,7 +367,11 @@ export function ScamShieldApp() {
               )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button type="submit" disabled={loading} className="gap-2">
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="gap-2 bg-gradient-to-r from-orange-600 via-amber-500 to-rose-500 text-white border-0 shadow-md shadow-orange-500/25 hover:brightness-105 transition-all"
+                >
                   {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -361,7 +386,7 @@ export function ScamShieldApp() {
                 </Button>
 
                 {loading && (
-                  <span className="text-xs text-muted-foreground animate-pulse">
+                  <span className="text-xs font-medium text-orange-700 dark:text-amber-300 animate-pulse">
                     {LOADING_MESSAGES[loadingStep]}
                   </span>
                 )}
@@ -371,7 +396,7 @@ export function ScamShieldApp() {
                     type="button"
                     variant="ghost"
                     onClick={handleReset}
-                    className="gap-1.5"
+                    className="gap-1.5 hover:bg-amber-500/10"
                   >
                     <RotateCcw className="h-4 w-4" />
                     Clear
@@ -387,7 +412,7 @@ export function ScamShieldApp() {
           <section className="space-y-5" aria-live="polite">
             <VerdictCard result={result} />
 
-            <Card>
+            <Card className="border-amber-200/70 dark:border-amber-500/20 shadow-sm">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">
                   Inline Phrase & Link Highlighter
@@ -411,15 +436,16 @@ export function ScamShieldApp() {
           </section>
         )}
 
-        <Separator />
+        <Separator className="bg-amber-200/70 dark:bg-amber-500/20" />
 
         <footer className="text-center text-xs text-muted-foreground pb-4">
-          AI Scam Shield provides automated risk indicators and educational guidance — never a 100% guarantee. In an active financial fraud emergency in India, call <strong>1930</strong> or visit{" "}
+          AI Scam Shield provides automated risk indicators and educational guidance — never a 100% guarantee. In an active financial fraud emergency in India, call{" "}
+          <strong className="text-rose-600 dark:text-rose-400">1930</strong> or visit{" "}
           <a
             href="https://cybercrime.gov.in"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-foreground"
+            className="underline text-orange-700 dark:text-amber-300 hover:text-foreground"
           >
             cybercrime.gov.in
           </a>

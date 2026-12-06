@@ -15,33 +15,33 @@ import {
 function getVerdictTheme(label: AnalyzeResponse["riskLabel"]) {
   if (label === "High Risk") {
     return {
-      border: "border-rose-500/40",
-      bg: "bg-rose-500/5",
+      border: "border-rose-400/60 dark:border-rose-500/40",
+      bg: "bg-gradient-to-br from-rose-50/90 via-orange-50/70 to-amber-50/50 dark:from-rose-950/40 dark:via-orange-950/20 dark:to-card",
       stroke: "stroke-rose-500",
       text: "text-rose-600 dark:text-rose-400",
       badgeClass:
-        "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+        "bg-gradient-to-r from-rose-500 to-orange-500 text-white border-0 shadow-sm",
       Icon: ShieldAlert,
     };
   }
   if (label === "Suspicious") {
     return {
-      border: "border-amber-500/40",
-      bg: "bg-amber-500/5",
+      border: "border-amber-400/70 dark:border-amber-500/40",
+      bg: "bg-gradient-to-br from-amber-50/90 via-orange-50/70 to-yellow-50/50 dark:from-amber-950/40 dark:via-orange-950/20 dark:to-card",
       stroke: "stroke-amber-500",
       text: "text-amber-600 dark:text-amber-400",
       badgeClass:
-        "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+        "bg-gradient-to-r from-amber-500 to-orange-500 text-white border-0 shadow-sm",
       Icon: AlertTriangle,
     };
   }
   return {
-    border: "border-emerald-500/40",
-    bg: "bg-emerald-500/5",
+    border: "border-emerald-400/60 dark:border-emerald-500/40",
+    bg: "bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-amber-50/40 dark:from-emerald-950/35 dark:via-teal-950/20 dark:to-card",
     stroke: "stroke-emerald-500",
     text: "text-emerald-600 dark:text-emerald-400",
     badgeClass:
-      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+      "bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-0 shadow-sm",
     Icon: ShieldCheck,
   };
 }
