@@ -21,6 +21,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
+import { decodeQrFromImageFile } from "@/lib/qr-decoder";
 import type { AnalyzeResponse, UserStatus } from "@/lib/schemas";
 import { ActionPlanCard } from "./action-plan-card";
 import { ForensicDetails } from "./forensic-details";
@@ -31,6 +32,7 @@ import {
   CheckCircle2,
   Loader2,
   Moon,
+  QrCode,
   RotateCcw,
   SearchCheck,
   ShieldCheck,
@@ -69,7 +71,9 @@ export function ScamShieldApp() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [analyzedText, setAnalyzedText] = useState("");
   const [isDark, setIsDark] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
   const inFlightRef = useRef(false);
+  const qrInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!loading) return;
@@ -112,12 +116,11 @@ export function ScamShieldApp() {
     );
   }
 
-  async function handleAnalyze(e: React.FormEvent) {
-    e.preventDefault();
+  async function runAnalysis(targetText: string, targetUrl: string) {
     if (inFlightRef.current || loading) return;
     setErrorMsg(null);
 
-    if (!text.trim() && !url.trim()) {
+    if (!targetText.trim() && !targetUrl.trim()) {
       const msg = "Paste a message or enter a URL before running an analysis.";
       setErrorMsg(msg);
       showToast("error", "Input Required", msg);
@@ -131,7 +134,7 @@ export function ScamShieldApp() {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, url, status }),
+        body: JSON.stringify({ text: targetText, url: targetUrl, status }),
       });
 
       const data = await res.json();
@@ -143,7 +146,7 @@ export function ScamShieldApp() {
       }
 
       const parsed = data as AnalyzeResponse;
-      setAnalyzedText(text);
+      setAnalyzedText(targetText);
       setResult(parsed);
 
       if (parsed.ai_unavailable) {
@@ -167,6 +170,42 @@ export function ScamShieldApp() {
     } finally {
       inFlightRef.current = false;
       setLoading(false);
+    }
+  }
+
+  async function handleAnalyze(e: React.FormEvent) {
+    e.preventDefault();
+    await runAnalysis(text, url);
+  }
+
+  async function handleQrFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setErrorMsg(null);
+    setQrLoading(true);
+    try {
+      const decoded = await decodeQrFromImageFile(file);
+      const isLinkLike = /^(?:https?:\/\/|upi:\/\/|www\.)/i.test(decoded) || (!decoded.includes(" ") && decoded.includes("."));
+      const nextText = isLinkLike ? "" : decoded;
+      const nextUrl = isLinkLike ? decoded : "";
+
+      setText(nextText);
+      setUrl(nextUrl);
+      setSelectedDemo("");
+
+      showToast("info", "QR Code Decoded", `Extracted: ${decoded.slice(0, 80)}`);
+      await runAnalysis(nextText, nextUrl);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Could not decode QR code from the selected image.";
+      setErrorMsg(msg);
+      showToast("error", "QR Scan Failed", msg);
+    } finally {
+      setQrLoading(false);
     }
   }
 
@@ -282,12 +321,12 @@ export function ScamShieldApp() {
               </div>
 
               <div className="shrink-0">
-                <Select value={selectedDemo} onValueChange={handleSelectDemo}>
+                <Select value={selectedDemo || null} onValueChange={handleSelectDemo}>
                   <SelectTrigger
                     aria-label="Load demo scenario"
                     className="w-full sm:w-[230px] border-amber-300/80 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/30"
                   >
-                    <SelectValue>{activeDemoLabel}</SelectValue>
+                    <SelectValue>{() => activeDemoLabel}</SelectValue>
                   </SelectTrigger>
                   <SelectContent align="end">
                     {DEMO_SCENARIOS.map((sc) => (
@@ -369,7 +408,7 @@ export function ScamShieldApp() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || qrLoading}
                   className="gap-2 bg-gradient-to-r from-teal-600 via-emerald-600 to-teal-500 text-white border-0 shadow-md shadow-teal-600/25 hover:brightness-110 transition-all cursor-pointer"
                 >
                   {loading ? (
@@ -381,6 +420,34 @@ export function ScamShieldApp() {
                     <>
                       <SearchCheck className="h-4 w-4" />
                       Analyze
+                    </>
+                  )}
+                </Button>
+
+                <input
+                  ref={qrInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleQrFileChange}
+                  aria-label="Upload QR code image"
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={loading || qrLoading}
+                  onClick={() => qrInputRef.current?.click()}
+                  className="gap-1.5 border-amber-300/80 dark:border-amber-500/30 hover:bg-amber-500/10 cursor-pointer"
+                >
+                  {qrLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Scanning QR...
+                    </>
+                  ) : (
+                    <>
+                      <QrCode className="h-4 w-4 text-orange-600 dark:text-amber-400" />
+                      Scan QR Image
                     </>
                   )}
                 </Button>

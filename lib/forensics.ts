@@ -692,6 +692,74 @@ export function analyzeForensics(input: {
     });
   }
 
+  // Inspect UPI payment QR/deep-links (upi://pay?pa=...&am=...)
+  const upiSources: Array<{ raw: string; start: number; end: number; source: "text" | "url_input" }> = [];
+  const upiRegex = /upi:\/\/pay\?[^\s<>"']+/gi;
+  for (const match of text.matchAll(upiRegex)) {
+    const start = match.index ?? 0;
+    const raw = trimTrailingPunctuation(match[0]);
+    upiSources.push({ raw, start, end: start + raw.length, source: "text" });
+  }
+  if (/^upi:\/\/pay\?/i.test(standaloneUrl)) {
+    const already = upiSources.some((u) => u.raw === standaloneUrl);
+    if (!already) {
+      upiSources.push({ raw: standaloneUrl, start: -1, end: -1, source: "url_input" });
+    }
+  }
+
+  for (const upi of upiSources) {
+    try {
+      const parsedUpi = new URL(upi.raw);
+      const amount = Number(parsedUpi.searchParams.get("am") ?? "0");
+      const note = `${parsedUpi.searchParams.get("pn") ?? ""} ${parsedUpi.searchParams.get("tn") ?? ""}`;
+      if (!Number.isNaN(amount) && amount > 0) {
+        allFindings.push({
+          span: upi.raw,
+          start: upi.start,
+          end: upi.end,
+          category: "credentials_payment",
+          reason: `UPI QR/link pre-fills an outgoing payment amount (${amount})—you never pay to receive a prize, refund, or cashback.`,
+          severity: 3,
+          source: upi.source,
+        });
+      } else {
+        allFindings.push({
+          span: upi.raw,
+          start: upi.start,
+          end: upi.end,
+          category: "credentials_payment",
+          reason:
+            "UPI payment QR/link initiates an outgoing money transfer—scanning or approving it sends money rather than receiving funds.",
+          severity: 2,
+          source: upi.source,
+        });
+      }
+      if (/\b(?:kyc|prize|lottery|cashback|reward|refund|fee|verify)\b/i.test(note)) {
+        allFindings.push({
+          span: upi.raw,
+          start: upi.start,
+          end: upi.end,
+          category: "greed",
+          reason:
+            "UPI QR/link note uses prize, refund, cashback, or KYC lure wording to trick victims into paying.",
+          severity: 2,
+          source: upi.source,
+        });
+      }
+    } catch {
+      allFindings.push({
+        span: upi.raw,
+        start: upi.start,
+        end: upi.end,
+        category: "credentials_payment",
+        reason:
+          "UPI payment QR/link initiates an outgoing money transfer—scanning or approving it sends money rather than receiving funds.",
+        severity: 2,
+        source: upi.source,
+      });
+    }
+  }
+
   // Protective security notice detection (e.g. "Do not share your OTP with anyone")
   const protectiveMatch = text.match(PROTECTIVE_WARNING_REGEX);
   const hasProtectiveWarning = Boolean(protectiveMatch);

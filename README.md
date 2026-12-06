@@ -31,7 +31,8 @@ flowchart LR
 - **Styling & UI:** Tailwind CSS v4 + shadcn/ui (`@base-ui/react`) + `lucide-react`
 - **AI Reasoning:** Google Gemini (`@google/genai`, model `gemini-3.5-flash-lite`) with JSON response schema
 - **Validation:** Zod (`zod`)
-- **Testing:** Vitest (`vitest`)
+- **Testing:** Vitest (`vitest`) + Playwright E2E (`@playwright/test`)
+- **QR Scanning:** Client-side QR image decoding via `jsqr` (plus `upi://pay` QR forensics)
 - **Deploy Target:** Vercel
 
 ---
@@ -74,9 +75,10 @@ flowchart LR
    ```bash
    npm test
    ```
-4. **Run production build:**
+4. **Run production build & browser E2E tests:**
    ```bash
    npm run build
+   npm run test:e2e
    ```
 5. **Start the app locally:**
    ```bash

@@ -91,6 +91,17 @@ describe("forensics deterministic detection engine", () => {
     expect(res.riskLabel).toBe("Safe");
   });
 
+  it("Case 7: flags upi://pay QR link with prefilled amount and reward note", () => {
+    const res = analyzeForensics({
+      url: "upi://pay?pa=scammer@ybl&pn=Mega%20Cashback&am=2500&tn=Claim%20Reward",
+    });
+
+    expect(res.maxSeverity).toBe(3);
+    expect(res.heuristicScore).toBeGreaterThanOrEqual(60);
+    expect(res.findings.some((f) => f.category === "credentials_payment")).toBe(true);
+    expect(res.findings.some((f) => f.category === "greed")).toBe(true);
+  });
+
   it("ensures every text finding has valid non-negative bounds matching the span", () => {
     const text = "URGENT: Customs parcel held. Pay fee at bit.ly/pkg-fee immediately.";
     const res = analyzeForensics({ text });
