@@ -87,6 +87,16 @@ export const LiveUrlCheckSchema = z.object({
   registeredAt: z.string().nullable(),
 });
 
+export const AiErrorTypeSchema = z.enum([
+  "missing_key",
+  "invalid_key",
+  "rate_limited",
+  "timeout",
+  "model_error",
+  "bad_response",
+]);
+export type AiErrorType = z.infer<typeof AiErrorTypeSchema>;
+
 export const AnalyzeResponseSchema = z.object({
   score: z.number().min(0).max(100),
   heuristicScore: z.number().min(0).max(100),
@@ -110,6 +120,7 @@ export const AnalyzeResponseSchema = z.object({
   }),
   status: UserStatusSchema,
   ai_unavailable: z.boolean(),
+  ai_error_type: AiErrorTypeSchema.nullable().optional(),
   ai_notice: z.string().optional(),
   showHelpline: z.boolean(),
 });

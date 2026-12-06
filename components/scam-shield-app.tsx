@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,6 +69,7 @@ export function ScamShieldApp() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [analyzedText, setAnalyzedText] = useState("");
   const [isDark, setIsDark] = useState(false);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     if (!loading) return;
@@ -113,6 +114,7 @@ export function ScamShieldApp() {
 
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
+    if (inFlightRef.current || loading) return;
     setErrorMsg(null);
 
     if (!text.trim() && !url.trim()) {
@@ -122,6 +124,7 @@ export function ScamShieldApp() {
       return;
     }
 
+    inFlightRef.current = true;
     setLoadingStep(0);
     setLoading(true);
     try {
@@ -146,9 +149,9 @@ export function ScamShieldApp() {
       if (parsed.ai_unavailable) {
         showToast(
           "info",
-          "Heuristic Mode Active",
+          `AI unavailable (${parsed.ai_error_type ?? "model_error"})`,
           parsed.ai_notice ??
-            "Gemini AI key is not set; deterministic risk indicators were computed."
+            "Deterministic risk indicators were computed."
         );
       } else {
         showToast(
@@ -162,6 +165,7 @@ export function ScamShieldApp() {
       setErrorMsg(err);
       showToast("error", "Network Error", err);
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }

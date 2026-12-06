@@ -100,10 +100,20 @@ export function VerdictCard({ result }: { result: AnalyzeResponse }) {
                 Forensic: {result.heuristicScore}
                 {result.geminiScore !== null ? ` · AI: ${result.geminiScore}` : ""}
               </Badge>
-              {!result.ai_unavailable && (
-                <Badge variant="outline" className="text-xs gap-1">
+              {!result.ai_unavailable ? (
+                <Badge
+                  variant="outline"
+                  className="text-xs gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                >
                   <Sparkles className="h-3 w-3" />
-                  Gemini 2.5 Flash
+                  AI: connected
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="text-xs gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"
+                >
+                  AI unavailable ({result.ai_error_type ?? "model_error"})
                 </Badge>
               )}
             </div>

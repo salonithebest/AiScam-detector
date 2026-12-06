@@ -1,8 +1,38 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+
+const generateContentMock = vi.fn();
+
+vi.mock("@google/genai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@google/genai")>();
+  return {
+    ...actual,
+    GoogleGenAI: vi.fn().mockImplementation(function GoogleGenAIMock() {
+      return {
+        models: {
+          generateContent: generateContentMock,
+        },
+      };
+    }),
+  };
+});
+
 import { POST } from "./route";
+
+function makeAnalyzeRequest(text: string, status: "not_clicked" | "clicked" | "shared_sensitive" = "not_clicked") {
+  return new Request("https://example.test/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, status }),
+  });
+}
 
 describe("POST /api/analyze", () => {
   const originalKey = process.env.GEMINI_API_KEY;
+
+  beforeEach(() => {
+    generateContentMock.mockReset();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
 
   afterEach(() => {
     process.env.GEMINI_API_KEY = originalKey;
@@ -22,39 +52,167 @@ describe("POST /api/analyze", () => {
     expect(json.error).toBeTruthy();
   });
 
-  it("falls back cleanly with ai_unavailable: true when GEMINI_API_KEY is missing", async () => {
+  it("returns ai_error_type='missing_key' when GEMINI_API_KEY is missing", async () => {
     delete process.env.GEMINI_API_KEY;
+    const secretText =
+      "URGENT: Your SBI Bank KYC expires within 24 hours. Verify at bit.ly/sbi-kyc-update";
 
-    const req = new Request("https://example.test/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "URGENT: Your SBI Bank KYC expires within 24 hours. Verify at bit.ly/sbi-kyc-update",
-        status: "shared_sensitive",
-      }),
-    });
-
-    const res = await POST(req);
+    const res = await POST(makeAnalyzeRequest(secretText, "shared_sensitive"));
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("missing_key");
     expect(json.score).toBeGreaterThanOrEqual(70);
     expect(json.riskLabel).toBe("High Risk");
     expect(json.showHelpline).toBe(true);
     expect(json.actionPlan.some((step: string) => step.includes("1930"))).toBe(true);
+    expect(generateContentMock).not.toHaveBeenCalled();
+
+    const warnCalls = vi.mocked(console.warn).mock.calls;
+    expect(JSON.stringify(warnCalls)).not.toContain("SBI Bank KYC");
+  });
+
+  it("returns ai_error_type='invalid_key' without retrying on 401/403", async () => {
+    process.env.GEMINI_API_KEY = "bad-test-key";
+    generateContentMock.mockRejectedValueOnce(
+      Object.assign(new Error("API key not valid"), { status: 403 })
+    );
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("invalid_key");
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once after 1.5s on 429 rate_limited and returns ai_error_type='rate_limited' if retry fails", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    generateContentMock.mockRejectedValue(
+      Object.assign(new Error("Too Many Requests RESOURCE_EXHAUSTED"), { status: 429 })
+    );
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("rate_limited");
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries once on 503 and returns ai_error_type='model_error' if retry also fails", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    generateContentMock.mockRejectedValue(
+      Object.assign(new Error("Service Unavailable"), { status: 503 })
+    );
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("model_error");
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("succeeds when a 503 transient failure recovers on the retry", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    generateContentMock
+      .mockRejectedValueOnce(
+        Object.assign(new Error("Service Unavailable"), { status: 503 })
+      )
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          risk_score: 90,
+          summary: "High-risk phishing attempt using urgency and a shortened KYC link.",
+          tactics: [
+            {
+              tactic: "urgency",
+              explanation: "Demands immediate action before account suspension.",
+            },
+          ],
+          explanation_points: [
+            "Uses a shortened URL to hide the destination.",
+            "Claims urgent KYC expiration.",
+          ],
+          action_plans: {
+            not_clicked: ["Do not click the link."],
+            clicked: ["Close the tab immediately."],
+            shared_sensitive: ["Call 1930 and report at cybercrime.gov.in."],
+          },
+        }),
+      });
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(false);
+    expect(json.ai_error_type).toBeNull();
+    expect(json.geminiScore).toBe(90);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns ai_error_type='timeout' without retrying on TimeoutError", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    const timeoutErr = new Error("The operation was aborted due to timeout");
+    timeoutErr.name = "TimeoutError";
+    generateContentMock.mockRejectedValueOnce(timeoutErr);
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("timeout");
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns ai_error_type='model_error' without retrying on non-503 500 error", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    generateContentMock.mockRejectedValueOnce(
+      Object.assign(new Error("Internal model error"), { status: 500 })
+    );
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("model_error");
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns ai_error_type='bad_response' without retrying when Gemini returns invalid JSON", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    generateContentMock.mockResolvedValueOnce({
+      text: "{not-valid-json",
+    });
+
+    const res = await POST(
+      makeAnalyzeRequest("URGENT: Verify account at bit.ly/sbi-kyc-update")
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ai_unavailable).toBe(true);
+    expect(json.ai_error_type).toBe("bad_response");
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
   });
 
   it("deduplicates reasons with phrase counts and scores legitimate bank OTP Safe", async () => {
     delete process.env.GEMINI_API_KEY;
 
-    const jobReq = new Request("https://example.test/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "Congratulations! Part-time job offer: work from home and earn Rs. 5,000 per day. Pay a small registration fee via UPI collect request.",
-        status: "not_clicked",
-      }),
-    });
+    const jobReq = makeAnalyzeRequest(
+      "Congratulations! Part-time job offer: work from home and earn Rs. 5,000 per day. Pay a small registration fee via UPI collect request."
+    );
     const jobRes = await POST(jobReq);
     expect(jobRes.status).toBe(200);
     const jobJson = await jobRes.json();
@@ -67,14 +225,9 @@ describe("POST /api/analyze", () => {
       jobJson.explanationPoints.length
     );
 
-    const bankReq = new Request("https://example.test/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "Dear Customer, 482910 is your OTP for HDFC Bank txn of INR 1,499.00 at Amazon on 06-12-2026. Do not share your OTP with anyone. - HDFC Bank",
-        status: "not_clicked",
-      }),
-    });
+    const bankReq = makeAnalyzeRequest(
+      "Dear Customer, 482910 is your OTP for HDFC Bank txn of INR 1,499.00 at Amazon on 06-12-2026. Do not share your OTP with anyone. - HDFC Bank"
+    );
     const bankRes = await POST(bankReq);
     expect(bankRes.status).toBe(200);
     const bankJson = await bankRes.json();
